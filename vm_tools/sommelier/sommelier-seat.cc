@@ -18,6 +18,8 @@
 
 #include "keyboard-extension-unstable-v1-client-protocol.h"  // NOLINT(build/include_directory)
 
+#include <linux/input-event-codes.h>
+
 struct sl_host_keyboard {
   struct sl_seat* seat;
   struct wl_resource* resource;
@@ -175,7 +177,9 @@ static void sl_pointer_motion(void* data,
   wl_fixed_t my = y;
 
   sl_transform_pointer(host->seat->ctx, host->focus_surface, &mx, &my);
-  wl_pointer_send_motion(host->resource, time, mx, my);
+  // wl_pointer_send_motion(host->resource, time, mx, my);
+  printf("/dev/input/wl_pointer_motion: EV_ABS ABS_X %d\n", (int)round(mx));
+  printf("/dev/input/wl_pointer_motion: EV_ABS ABS_Y %d\n", (int)round(my));
 }
 
 static void sl_pointer_button(void* data,
@@ -184,7 +188,7 @@ static void sl_pointer_button(void* data,
                               uint32_t time,
                               uint32_t button,
                               uint32_t state) {
-  struct sl_host_pointer* host =
+  /* struct sl_host_pointer* host =
       static_cast<sl_host_pointer*>(wl_pointer_get_user_data(pointer));
 
   wl_pointer_send_button(host->resource, serial, time, button, state);
@@ -192,7 +196,10 @@ static void sl_pointer_button(void* data,
   if (host->focus_resource) {
     sl_set_last_event_serial(host->focus_resource, serial);
   }
-  host->seat->last_serial = serial;
+  host->seat->last_serial = serial; */
+  int action = state == WL_POINTER_BUTTON_STATE_PRESSED ? 1 : 0;
+  const char *code = button == BTN_LEFT ? "BTN_LEFT" : "BTN_RIGHT";
+  printf("/dev/input/wl_pointer_button: EV_KEY %s %d\n", code, action);
 }
 
 static void sl_pointer_axis(void* data,
@@ -200,14 +207,19 @@ static void sl_pointer_axis(void* data,
                             uint32_t time,
                             uint32_t axis,
                             wl_fixed_t value) {
-  struct sl_host_pointer* host =
+  /* struct sl_host_pointer* host =
       static_cast<sl_host_pointer*>(wl_pointer_get_user_data(pointer));
   wl_fixed_t svalue = value;
 
   sl_transform_host_to_guest_fixed(host->seat->ctx, nullptr, &svalue, axis);
 
   host->time = time;
-  host->axis_delta[axis] += svalue;
+  host->axis_delta[axis] += svalue; */
+  int delta = (value > 0) ? -1 : 1;
+                        
+	printf("/dev/input/wl_pointer_axis: EV_REL %s %d\n",
+      (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) ? "REL_WHEEL" : "REL_HWHEEL", delta);
+
 }
 
 static void sl_pointer_frame(void* data, struct wl_pointer* pointer) {
@@ -272,10 +284,10 @@ static void sl_pointer_axis_discrete(void* data,
                                      struct wl_pointer* pointer,
                                      uint32_t axis,
                                      int32_t discrete) {
-  struct sl_host_pointer* host =
+  /* struct sl_host_pointer* host =
       static_cast<sl_host_pointer*>(wl_pointer_get_user_data(pointer));
 
-  host->axis_discrete[axis] += discrete;
+  host->axis_discrete[axis] += discrete; */
 }
 
 static const struct wl_pointer_listener sl_pointer_listener = {
@@ -491,6 +503,27 @@ static void sl_keyboard_key(void* data,
         handled ? ZCR_EXTENDED_KEYBOARD_V1_HANDLED_STATE_HANDLED
                 : ZCR_EXTENDED_KEYBOARD_V1_HANDLED_STATE_NOT_HANDLED);
   }
+
+  uint32_t keycode = key + 8;
+  xkb_keysym_t sym = xkb_state_key_get_one_sym(
+                    host->state, keycode);
+	char buf[128];
+    xkb_keysym_get_name(sym, buf, sizeof(buf));
+	const char *action = state == WL_KEYBOARD_KEY_STATE_PRESSED ? "DOWN" : "UP";
+
+  if (strcmp(buf, "Control_L") == 0) {
+      printf("/dev/input/wl_keyboard: EV_KEY KEY_LEFTCTRL %s\n", action);
+
+  } else if (strcmp(buf, "Control_R") == 0) {
+      printf("/dev/input/wl_keyboard: EV_KEY KEY_RIGHTCTRL %s\n", action);
+  } else if (strcmp(buf, "quotedbl") == 0) {
+      printf("/dev/input/wl_keyboard: EV_KEY KEY_GRAVE %s\n", action);
+  } else {
+  int buf_n = strlen(buf);
+      for (int i=0;i<buf_n;i++) buf[i] = toupper(buf[i]);
+      printf("/dev/input/wl_keyboard: EV_KEY KEY_%s %s\n", buf, action);
+  }
+
 }
 
 static void sl_keyboard_modifiers(void* data,

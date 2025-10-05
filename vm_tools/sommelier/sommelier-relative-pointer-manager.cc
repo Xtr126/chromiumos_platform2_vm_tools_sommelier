@@ -58,8 +58,17 @@ static void sl_relative_pointer_relative_motion(
     dy_unaccel = magnitude_ceil(dy_unaccel);
   }
 
-  zwp_relative_pointer_v1_send_relative_motion(
-      host->resource, utime_hi, utime_lo, dx, dy, dx_unaccel, dy_unaccel);
+  /* zwp_relative_pointer_v1_send_relative_motion(
+      host->resource, utime_hi, utime_lo, dx, dy, dx_unaccel, dy_unaccel); */
+
+    static double unaccel_dx = 0;
+    static double unaccel_dy = 0;
+
+    unaccel_dx += wl_fixed_to_double(dx_unaccel);
+    unaccel_dy += wl_fixed_to_double(dy_unaccel);
+
+    printf("/dev/input/wl_pointer_relative: EV_REL REL_X %d\n", (int)round(unaccel_dx));
+    printf("/dev/input/wl_pointer_relative: EV_REL REL_Y %d\n", (int)round(unaccel_dy));
 }
 
 static void sl_destroy_host_relative_pointer(struct wl_resource* resource) {
